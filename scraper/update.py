@@ -38,6 +38,8 @@ ID_FIRST = 20270009250000
 ID_LAST_INITIAL = 20270009270000
 LOOKAHEAD = 3000           # so weit ueber die hoechste bekannte ID hinaus suchen
 LEAGUES = {"122": "elit", "123": "top"}
+VERLAUF_TEAM = "EHC Olten Prospect"   # Team fuer den Reiter "Verlauf"
+VERLAUF_LG = "elit"
 WORKERS = int(os.environ.get("WORKERS", "8"))
 
 HEADERS = {
@@ -372,7 +374,25 @@ def build_stats(cache):
             rows.append([reg, gr, team, name, num, pos, gp, gl, asst, gl + asst, pp, sh, gw, j[0], j[1]])
         out["players"][lg] = rows
         out["tables"][lg] = tables(cache, lg, team_reg, team_gr)
+    out["verlauf"] = verlauf(games)
     return out
+
+
+def verlauf(games):
+    """Punkte pro Spiel fuer ein Team (Feldspieler), chronologisch."""
+    res = []
+    for g in sorted((g for g in games if g["lg"] == VERLAUF_LG and VERLAUF_TEAM in (g.get("home"), g.get("away"))),
+                    key=lambda g: (g.get("date", ""), g["id"])):
+        home = g.get("home") == VERLAUF_TEAM
+        sc = g.get("score") or [0, 0]
+        P = {}
+        for key, s in g["stats"].items():
+            team, name = key.split("|", 1)
+            if team == VERLAUF_TEAM and s[1] != "G" and s[2]:
+                P[name] = [s[3], s[4]]
+        res.append({"d": g.get("date", ""), "opp": g.get("away") if home else g.get("home"), "home": home,
+                    "sc": f"{sc[0]}:{sc[1]}" if home else f"{sc[1]}:{sc[0]}", "P": P})
+    return {"team": VERLAUF_TEAM, "lg": VERLAUF_LG, "games": res}
 
 
 def tables(cache, lg, team_reg, team_gr):

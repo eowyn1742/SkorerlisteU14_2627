@@ -18,9 +18,6 @@ header{background:var(--blue);color:#fff;padding:calc(env(safe-area-inset-top) +
 .top{display:flex;align-items:center;gap:10px}
 h1{font-size:20px;margin:0;flex:1;font-weight:800;letter-spacing:.2px}
 .stand{font-size:12px;color:#c9d8ea;margin:2px 0 8px}
-#refresh{height:40px;min-width:40px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 14px system-ui;padding:0 12px;display:flex;gap:6px;align-items:center;cursor:pointer}
-#refresh.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
-@media (prefers-reduced-motion:reduce){#refresh.spin svg{animation:none}}
 .tabs{display:flex;gap:4px}
 .tabs button{flex:1;height:42px;border:0;background:transparent;color:#c9d8ea;font:700 15px system-ui;border-bottom:3px solid transparent;cursor:pointer}
 .tabs button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
@@ -56,6 +53,26 @@ h2{font-size:17px;margin:16px 0 8px}
 .toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);background:#0d1b2e;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
 .toast.on{opacity:1}
 .empty{padding:24px;text-align:center;color:var(--mute)}
+#gear{height:40px;width:40px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
+#gear[aria-pressed=true]{background:#fff;color:var(--blue)}
+.tabs button{font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 10px}
+.pc{height:34px;border-radius:17px;border:1px solid var(--line);background:var(--panel);color:var(--mute);font:600 13px system-ui;padding:0 10px;display:flex;align-items:center;gap:6px;cursor:pointer}
+.pc i{width:10px;height:10px;border-radius:3px;background:var(--line);display:inline-block}
+.pc[aria-pressed=true]{color:var(--ink);border-color:var(--ink)}
+#chart{position:relative;touch-action:pan-y}
+#chart svg{display:block;width:100%;height:300px}
+#chart text{font:11px system-ui;fill:var(--mute)}
+#vinfo{font-size:13px;padding:10px 12px;border-top:1px solid var(--line);min-height:44px}
+#vinfo b{font-weight:700}
+.vrow{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.set{padding:14px;display:grid;gap:12px}
+.set h2{margin:0 0 2px}
+.set p{margin:0;color:var(--mute);font-size:13px}
+.big{height:48px;border-radius:12px;border:0;background:var(--blue2);color:#fff;font:700 16px system-ui;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;width:100%}
+.big.sec{background:var(--panel);color:var(--ink);border:1px solid var(--line)}
+.big.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.big.spin svg{animation:none}}
 :focus-visible{outline:3px solid var(--red);outline-offset:2px}
 </style>
 </head>
@@ -63,13 +80,14 @@ h2{font-size:17px;margin:16px 0 8px}
 <header>
   <div class="top">
     <h1 id="title">U14 Skorer</h1>
-    <button id="refresh" aria-label="Neueste Daten laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Aktualisieren</span></button>
+    <button id="gear" aria-label="Einstellungen" aria-pressed="false"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
   </div>
   <p class="stand" id="stand">Lade Daten …</p>
   <nav class="tabs" role="tablist">
     <button role="tab" data-v="elit" aria-selected="true">Elit</button>
     <button role="tab" data-v="top" aria-selected="false">Top</button>
     <button role="tab" data-v="tab" aria-selected="false">Tabellen</button>
+    <button role="tab" data-v="ver" aria-selected="false">Verlauf</button>
   </nav>
 </header>
 <main>
@@ -100,6 +118,28 @@ h2{font-size:17px;margin:16px 0 8px}
     </div>
     <div id="tout"></div>
   </section>
+  <section id="verlauf" hidden>
+    <h2 id="vtitle" style="margin:4px 0 0">Punkteverlauf</h2>
+    <p class="count" id="vsub"></p>
+    <div class="card"><div id="chart"></div><div id="vinfo">Tippe in die Grafik, um die Punkte nach einem Spiel zu sehen.</div></div>
+    <div class="chips" id="vchips"></div>
+  </section>
+  <section id="settings" hidden>
+    <div class="card set">
+      <div><h2>Daten</h2><p id="sstand"></p></div>
+      <button class="big" id="refresh"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>Daten aktualisieren</button>
+      <p>Lädt den neuesten Stand, den der automatische Abruf geholt hat (jeden Abend, Sa/So zusätzlich nachmittags). <span id="ghlink2"></span></p>
+    </div>
+    <div class="card set">
+      <div><h2>App</h2><p>Version <span id="ver"></span></p></div>
+      <button class="big sec" id="appUpdate"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>App-Update</button>
+      <p>Holt die neueste Version der App selbst (neue Funktionen, Korrekturen) und startet sie neu.</p>
+    </div>
+    <div class="card set">
+      <div><h2>Meine Spieler</h2><p id="favinfo"></p></div>
+      <button class="big sec" id="favClear">★ Liste leeren</button>
+    </div>
+  </section>
   <p class="note" id="note">Quelle: offizielle Matchberichte im <a href="https://www.sihf.ch/de/game-center/">SIHF Game Center</a>, Regular Season, automatisch ausgewertet. Penalty-Treffer im Shootout zählen nicht. Jg. mit * = abgeleitet (Auswahlspiele, Vorsaison), ? = unsicher, ohne Zeichen = gesichert. Tabellen der U14-Top selbst berechnet (Sieg 3, nach Verlängerung 2/1). <span id="ghlink"></span></p>
 </main>
 <div class="toast" id="toast" role="status"></div>
@@ -129,7 +169,7 @@ function setData(d){
   fillTeams(); render();
 }
 function fillTeams(){
-  if(view==='tab'||!L[view])return;
+  if(!L[view])return;
   const sel=$('team'),keep=sel.value;const teams=[...new Set(L[view].T.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'de'));
   sel.innerHTML='<option value="">Alle Teams</option>'+teams.map(t=>`<option>${esc(t)}</option>`).join('');if(teams.includes(keep))sel.value=keep;
 }
@@ -137,8 +177,11 @@ const ths=[...document.querySelectorAll('#tbl th[data-k]')];
 function render(){
   if(!S)return;
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===view));
-  $('list').hidden=view==='tab';$('tables').hidden=view!=='tab';
+  $('list').hidden=!(view==='elit'||view==='top');$('tables').hidden=view!=='tab';$('verlauf').hidden=view!=='ver';$('settings').hidden=view!=='set';$('note').hidden=view==='set';
+  $('gear').setAttribute('aria-pressed',view==='set');
   if(view==='tab')return renderTables();
+  if(view==='ver')return renderVerlauf();
+  if(view==='set')return renderSettings();
   $('grp').style.display=view==='top'?'':'none';if(view!=='top')$('grp').value='';
   const D=L[view];const q=$('q').value.trim().toLowerCase(),tm=$('team').value,ps=$('pos').value,only=$('pts').checked,rg=$('reg').value,gr=$('grp').value,jf=$('jg').value;
   const SRC=$('mode').value==='t'?D.T:D.C;
@@ -161,6 +204,48 @@ function renderTables(){
     h+='</tbody></table></div>';}
   $('tout').innerHTML=h;
 }
+const APP_VERSION='1.2 (06.12.2026)';
+const PAL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
+let vsel=null, vidx=null;
+function vData(){
+  const V=S&&S.verlauf;if(!V||!V.games||!V.games.length)return null;
+  const tot={};V.games.forEach(g=>Object.entries(g.P).forEach(([n,[a,b]])=>tot[n]=(tot[n]||0)+a+b));
+  const names=Object.keys(tot).sort((a,b)=>tot[b]-tot[a]||a.localeCompare(b,'de'));
+  const cum={};names.forEach(n=>{let r=0;cum[n]=V.games.map(g=>{const x=g.P[n];if(x)r+=x[0]+x[1];return r;});});
+  return{V,tot,names,cum};
+}
+function renderVerlauf(){
+  const D=vData();
+  if(!D){$('vchips').innerHTML='';$('chart').innerHTML='<p class="empty">Noch keine Verlaufsdaten. Sie kommen mit dem nächsten automatischen Abruf.</p>';return;}
+  const {V,tot,names,cum}=D;
+  if(!vsel){const st=store.get('vsel',null);vsel=new Set(st&&st.length?st.filter(n=>names.includes(n)):[...names.slice(0,5),...names.filter(n=>favs.has(n))]);}
+  $('vtitle').textContent='Punkteverlauf '+V.team.replace('EHC ','');
+  $('vsub').textContent=`U14-${V.lg==='elit'?'Elit':'Top'} · ${V.games.length} Spiele · kumulierte Punkte (Tore + Assists) · Spieler unten ein- und ausblenden`;
+  const col={};names.forEach((n,i)=>col[n]=PAL[i%PAL.length]);
+  $('vchips').innerHTML=names.map(n=>`<button class="pc" data-n="${esc(n)}" aria-pressed="${vsel.has(n)}"><i style="background:${vsel.has(n)?col[n]:'var(--line)'}"></i>${esc(n)} ${tot[n]}</button>`).join('');
+  const sel=names.filter(n=>vsel.has(n));
+  const el=$('chart');const W=Math.max(280,el.clientWidth||340),H=300,ml=30,mr=14,mt=12,mb=40;
+  const n=V.games.length;const max=Math.max(5,...sel.map(k=>cum[k][n-1]));const step=max>40?10:5;const ymax=Math.ceil(max/step)*step;
+  const x=i=>ml+(n===1?0:(W-ml-mr)*i/(n-1)),y=v=>mt+(H-mt-mb)*(1-v/ymax);
+  let g='';for(let v=0;v<=ymax;v+=step)g+=`<line x1="${ml}" x2="${W-mr}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" stroke-opacity=".12"/><text x="${ml-6}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  const every=n>16?2:1;V.games.forEach((gm,i)=>{if(i%every&&i!==n-1)return;const [yy,mm,dd]=gm.d.split('-');g+=`<text text-anchor="end" transform="translate(${x(i)+4},${H-mb+14}) rotate(-50)">${dd}.${mm}.</text>`;});
+  if(vidx!=null)g+=`<line x1="${x(vidx)}" x2="${x(vidx)}" y1="${mt}" y2="${H-mb}" stroke="currentColor" stroke-opacity=".45" stroke-dasharray="3 3"/>`;
+  const order=[...sel].sort((a,b)=>(favs.has(a)?1:0)-(favs.has(b)?1:0));
+  order.forEach(k=>{const f=favs.has(k);const pts=cum[k].map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ');
+    g+=`<polyline points="${pts}" fill="none" stroke="${col[k]}" stroke-width="${f?3.5:2}" stroke-linejoin="round" stroke-linecap="round"/>`;
+    g+=`<circle cx="${x(n-1)}" cy="${y(cum[k][n-1])}" r="${f?4.5:3}" fill="${col[k]}"/>`;
+    if(vidx!=null)g+=`<circle cx="${x(vidx)}" cy="${y(cum[k][vidx])}" r="4" fill="${col[k]}" stroke="var(--panel)" stroke-width="2"/>`;});
+  el.innerHTML=`<svg viewBox="0 0 ${W} ${H}" style="color:var(--ink)" role="img" aria-label="Kumulierte Punkte pro Spiel">${g}<rect x="${ml}" y="0" width="${W-ml}" height="${H}" fill="transparent" id="hit"/></svg>`;
+  $('hit').addEventListener('click',ev=>{const r=ev.currentTarget.ownerSVGElement.getBoundingClientRect();const px=(ev.clientX-r.left)*W/r.width;vidx=Math.max(0,Math.min(n-1,Math.round((px-ml)/((W-ml-mr)/(Math.max(1,n-1))))));renderVerlauf();});
+  if(vidx!=null){const gm=V.games[vidx];const [yy,mm,dd]=gm.d.split('-');
+    $('vinfo').innerHTML=`<b>${dd}.${mm}.${yy}</b> · ${gm.home?'gegen':'bei'} ${esc(gm.opp)} · <b>${esc(gm.sc)}</b>`+sel.slice().sort((a,b)=>cum[b][vidx]-cum[a][vidx]).map(k=>{const p=gm.P[k];const t=p?` <span class="sub" style="display:inline">(${p[0]} T, ${p[1]} A)</span>`:' <span class="sub" style="display:inline">(nicht gespielt)</span>';return `<div class="vrow"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${col[k]};margin-right:6px"></i>${esc(k)}${t}</span><b>${cum[k][vidx]}</b></div>`;}).join('');}
+}
+function renderSettings(){
+  $('ver').textContent=APP_VERSION;
+  $('sstand').textContent=S?`Spiele bis ${fmtDate(S.stand)} · Elit ${S.games.elit} · Top ${S.games.top} Spiele`+(S.updated?` · abgerufen ${new Date(S.updated).toLocaleString('de-CH',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'})}`:''):'';
+  $('favinfo').textContent=favs.size?[...favs].join(', '):'Noch keine Spieler markiert. Tippe in den Listen auf ★.';
+}
+window.addEventListener('resize',()=>{if(view==='ver')renderVerlauf();});
 function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600);}
 async function load(user){
   const btn=$('refresh');btn.classList.add('spin');
@@ -169,7 +254,7 @@ async function load(user){
   catch(e){if(user)toast('Keine Verbindung – zeige gespeicherten Stand');}
   finally{btn.classList.remove('spin');}
 }
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);sortK='rank';dir=1;fillTeams();render();}));
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);vidx=null;sortK='rank';dir=1;fillTeams();render();}));
 ths.forEach(t=>t.addEventListener('click',()=>{const k=t.dataset.k;if(k===sortK)dir=-dir;else{sortK=k;dir=(k==='name'||k==='rank')?1:-1;}render();}));
 ['q','team','pos','pts','grp','mode','reg','jg'].forEach(id=>$(id).addEventListener('input',render));
 ['tlg','treg'].forEach(id=>$(id).addEventListener('input',()=>{store.set(id,$(id).value);renderTables();}));
@@ -178,8 +263,14 @@ $('filterBtn').addEventListener('click',()=>{const o=$('filters').classList.togg
 $('favBtn').addEventListener('click',()=>{favOnly=!favOnly;$('favBtn').setAttribute('aria-pressed',favOnly);render();});
 $('tb').addEventListener('click',e=>{const b=e.target.closest('.star');if(!b)return;const n=b.dataset.n;favs.has(n)?favs.delete(n):favs.add(n);store.set('favs',[...favs]);render();});
 $('refresh').addEventListener('click',()=>load(true));
+$('gear').addEventListener('click',()=>{view=view==='set'?store.get('view','elit'):'set';render();});
+$('appUpdate').addEventListener('click',async()=>{const b=$('appUpdate');b.classList.add('spin');toast('App wird aktualisiert …');
+  try{const reg=await navigator.serviceWorker?.getRegistration();if(reg)await reg.update();const ks=await caches.keys();await Promise.all(ks.map(k=>caches.delete(k)));}catch(e){}
+  setTimeout(()=>location.reload(),600);});
+$('favClear').addEventListener('click',()=>{favs.clear();store.set('favs',[]);toast('Meine Spieler geleert');render();});
+$('vchips').addEventListener('click',e=>{const b=e.target.closest('.pc');if(!b)return;const n=b.dataset.n;vsel.has(n)?vsel.delete(n):vsel.add(n);store.set('vsel',[...vsel]);renderVerlauf();});
 const m=location.hostname.match(/^([^.]+)\.github\.io$/);const repo=location.pathname.split('/').filter(Boolean)[0];
-if(m&&repo)$('ghlink').innerHTML=`Neue Spiele werden jeden Abend automatisch geholt. Sofort holen: <a href="https://github.com/${esc(m[1])}/${esc(repo)}/actions/workflows/update.yml">Abruf auf GitHub starten</a> (dort «Run workflow»), danach hier «Aktualisieren».`;
+if(m&&repo)$('ghlink2').innerHTML=$('ghlink').innerHTML=`Neue Spiele werden jeden Abend automatisch geholt. Sofort holen: <a href="https://github.com/${esc(m[1])}/${esc(repo)}/actions/workflows/update.yml">Abruf auf GitHub starten</a> (dort «Run workflow»), danach hier «Aktualisieren».`;
 if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 load(false);
 }

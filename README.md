@@ -31,15 +31,21 @@ abends.
 
 ## Bedienung
 
-- **Aktualisieren** (oben rechts): lädt den neuesten Stand, den die Action
-  geholt hat.
-- **Sofort neue Daten holen** (z. B. direkt nach einem Spiel): unten in der App
-  auf *Abruf auf GitHub starten* tippen → *Run workflow*. Nach ein paar
-  Minuten in der App *Aktualisieren* drücken. Geht auch in der GitHub-App.
-- **★** bei einem Spieler: kommt in die Liste *Meine* (wird auf dem Handy
-  gespeichert).
-- **Filter:** Region, Gruppe, Team, Jahrgang, Position, Zählweise.
-- **Tabellen:** U14-Top (und U14-Elit nach dem ersten Lauf), pro Region und Gruppe.
+- **Reiter Elit / Top:** Skorerlisten mit Suche und Filtern. Der Rang wird
+  innerhalb der gewählten Filter berechnet (Namenssuche und ★ ändern ihn nicht).
+- **Reiter Tabellen:** U14-Top (und U14-Elit), pro Region und Gruppe.
+- **Reiter Verlauf:** kumulierte Punkte der Olten-Feldspieler in der U14-Elit,
+  Spiel für Spiel. In die Grafik tippen zeigt den Stand nach einem Spiel;
+  unten Spieler ein- und ausblenden. ★-Spieler werden dicker gezeichnet.
+  (Team/Liga lassen sich in `scraper/update.py` mit `VERLAUF_TEAM` /
+  `VERLAUF_LG` ändern.)
+- **Zahnrad (Einstellungen):**
+  - *Daten aktualisieren* – lädt den neuesten Stand, den die Action geholt hat.
+  - *App-Update* – holt die neueste Version der App selbst und startet neu.
+  - *Meine Spieler* – Liste der ★-Spieler leeren.
+- **Sofort neue Daten holen** (z. B. direkt nach einem Spiel): in den
+  Einstellungen auf *Abruf auf GitHub starten* tippen → *Run workflow*. Nach ein
+  paar Minuten *Daten aktualisieren* drücken.
 
 ## Jahrgänge eintragen
 
