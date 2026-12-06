@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Holt die U14-Elit- und U14-Top-Spiele (Regular Season) aus dem SIHF Game Center
+und schreibt data/stats.json fuer die App.
+
+Ablauf:
+  1. Spiel-IDs pruefen (Kurzbericht /GameShort). Beim ersten Lauf wird der ganze
+     ID-Bereich der Saison abgesucht, danach nur noch offene Spiele und neue IDs.
+  2. Beendete Spiele einmal auswerten (Spielkopf, Aufstellung, Verlauf) und im
+     Cache data/cache.json ablegen.
+  3. Aus dem Cache Skorerlisten und Tabellen berechnen -> data/stats.json.
+
+Aufruf:  python scraper/update.py            (normaler Lauf)
+         FULL_SCAN=1 python scraper/update.py (ganzen ID-Bereich neu absuchen)
+"""
+import json
+import os
+import re
+import sys
+import time
+import unicodedata
+from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
+
+import requests
+from bs4 import BeautifulSoup
+
+BASE = "https://www.sihf.ch"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(ROOT, "data")
+CACHE_FILE = os.path.join(DATA, "cache.json")
+STATS_FILE = os.path.join(DATA, "stats.json")
+JG_AUTO = os.path.join(DATA, "jahrgaenge.json")
+JG_MANUAL = os.path.join(DATA, "jahrgaenge_manuell.json")
+
+SEASON_PREFIX = 2027_0009  # Saison 2026/27: IDs 20270009xxxxxx
+ID_FIRST = 20270009250000
+ID_LAST_INITIAL = 20270009270000
+LOOKAHEAD = 3000           # so weit ueber die hoechste bekannte ID hinaus suchen
+LEAGUES = {"122": "elit", "123": "top"}
+WORKERS = int(os.environ.get("WORKERS", "8"))
+
+HEADERS = {
+    "User-Agent": "U14-Skorerliste (privat, GitHub Action; 1x taeglich)",
+    "Accept-Language": "de-CH,de;q=0.9",
+}
+session = requests.Session()
+session.headers.update(HEADERS)
+
+
+# --------------------------------------------------------------------------- Netz
+def get(path, tries=3):
+    for i in range(tries):
+        try:
+            r = session.get(BASE + path, timeout=30)
+            if r.status_code == 200:
+                return r.text
+            if r.status_code in (404, 500):
+                return None          # ID existiert nicht
+        except requests.RequestException:
+            pass
+        time.sleep(1.5 * (i + 1))
+    return None
+
+
+def norm(s):
+    return unicodedata.normalize("NFC", s or "").strip().lower()
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", s or "").strip()
+
+
+# ------------------------------------------------------------------------ Parser
+FINAL_RE = re.compile(r"^(Ende|Fin|Fine|Final|Finished)$", re.I)
+ABANDONED_RE = re.compile(r"Abgebrochen|Interrompu|Interrotta|Abandoned", re.I)
+
+
+def parse_short(html):
+    """Kurzbericht -> dict oder None (wenn kein Spiel / andere Liga)."""
+    if not html:
+        return None
+    s = BeautifulSoup(html, "html.parser")
+    el = s.select_one("[data-game-id]")
+    if not el:
+        return None
+    lg = el.get("data-league-id", "")
+    phase = clean((s.select_one(".c-game-preview__phase-name") or s).get_text(" "))
+    times = [clean(t.get_text(" ")) for t in s.select(".c-game-preview__time")]
+    teams = [clean(t.get_text(" ")) for t in s.select(".c-game-preview__team-name")]
+    scores = [clean(t.get_text(" ")) for t in s.select(".c-game-preview__team-score")]
+    status = "open"
+    if any(ABANDONED_RE.search(t) for t in times):
+        status = "abandoned"
+    elif times and FINAL_RE.match(times[0]):
+        status = "final"
+    elif el.get("data-is-live") == "true":
+        status = "live"
+    gr = re.search(r"Gr\.\s*(\d+)", phase)
+    return {
+        "id": el.get("data-game-id"),
+        "lg": LEAGUES.get(lg),
+        "league_id": lg,
+        "region": el.get("data-region-name", ""),
+        "phase": phase,
+        "rs": phase.lower().startswith("regular season"),
+        "gr": gr.group(1) if gr else "",
+        "status": status,
+        "home": teams[0] if len(teams) > 0 else "",
+        "away": teams[1] if len(teams) > 1 else "",
+        "score": [int(x) for x in scores[:2]] if len(scores) >= 2 and all(x.isdigit() for x in scores[:2]) else None,
+    }
+
+
+def parse_header(html):
+    s = BeautifulSoup(html or "", "html.parser")
+    date = clean((s.select_one(".c-game-detail-header__date") or s).get_text(" "))
+    m = re.search(r"(\d\d)\.(\d\d)\.(\d{4})", date)
+    iso = f"{m.group(3)}-{m.group(2)}-{m.group(1)}" if m else ""
+    periods = [clean(p.get_text(" ")) for p in s.select(".c-game-detail-header__period")]
+    periods = [p for p in periods if re.fullmatch(r"\d+:\d+", p)]
+    labels = " ".join(clean(l.get_text(" ")) for l in s.select(".c-game-detail-header__period-label")).upper()
+    return {"date": iso, "periods": periods, "extra": labels}
+
+
+POS_MAP = [
+    (re.compile(r"goalie|gardien|portiere|torh", re.I), "G"),
+    (re.compile(r"verteid|d[ée]fens|difens", re.I), "D"),
+    (re.compile(r"st[üu]rm|attaqu|attacc|forward", re.I), "F"),
+]
+
+
+def pos_of(title):
+    for rx, p in POS_MAP:
+        if rx.search(title):
+            return p
+    return ""
+
+
+def parse_lineup(html):
+    """-> {team: {name: {"num":..,"pos":..}}}"""
+    s = BeautifulSoup(html or "", "html.parser")
+    btns = [clean(b.get_text(" ")) for b in s.select(".js-lineup-filter-btn")]
+    out = {}
+    for i, sec in enumerate(s.select("section.js-lineup-team")):
+        team = btns[i] if i < len(btns) else f"Team {i+1}"
+        players = out.setdefault(team, {})
+        for grp in sec.select(".c-lineup-group"):
+            t = grp.select_one(".c-lineup-group__title")
+            title = clean(t.get_text(" ")) if t else ""
+            pos = pos_of(title)
+            if not pos:
+                continue  # Coach / Staff
+            for pl in grp.select(".c-lineup-player"):
+                if "c-lineup-player--coach" in (pl.get("class") or []):
+                    continue
+                fn = pl.select_one(".c-lineup-player__first-name")
+                ln = pl.select_one(".c-lineup-player__last-name")
+                name = clean(f"{fn.get_text(' ') if fn else ''} {ln.get_text(' ') if ln else ''}")
+                if not name:
+                    continue
+                num = pl.select_one(".c-lineup-player__number")
+                num = clean(num.get_text(" ")).lstrip("#") if num else ""
+                prev = players.get(name)
+                if prev and prev["pos"] != "G":
+                    continue
+                players[name] = {"num": num, "pos": pos}
+    return out
+
+
+ASSIST_RE = re.compile(r"[\s,]*(.+?)\s*\((\d+)\)")
+
+
+def parse_timeline(html):
+    """-> Liste von Toren: {"team","tags","scorer","assists":[...]}; Penaltys ausgenommen."""
+    s = BeautifulSoup(html or "", "html.parser")
+    goals = []
+    for ev in s.select(".c-game-stream__event"):
+        if not ev.select_one(".c-game-stream__tag--goal"):
+            continue
+        logo = ev.select_one("img.c-game-stream__team-logo")
+        team = clean(logo.get("alt", "")) if logo else ""
+        d = ev.select_one(".c-game-stream__event-description")
+        if not d:
+            continue
+        strongs = [clean(x.get_text(" ")) for x in d.select("strong")]
+        if not strongs or strongs[0] == "SO" or len(strongs) != 3:
+            continue  # Penaltyschiessen
+        full = clean(d.get_text(" "))
+        sc = strongs[2]
+        scorer = re.sub(r"\s*\(\d+\)\s*$", "", sc).strip()
+        rest = full[full.find(sc) + len(sc):] if sc in full else ""
+        assists = [m.group(1).lstrip(", ").strip() for m in ASSIST_RE.finditer(rest)]
+        goals.append({"team": team, "tags": strongs[0], "scorer": scorer, "assists": assists})
+    return goals
+
+
+# ----------------------------------------------------------------- Spielauswertung
+def evaluate_game(g):
+    """Holt Kopf, Aufstellung und Verlauf eines beendeten Spiels."""
+    gid = g["id"]
+    head = parse_header(get(f"/umbraco/GameCenter/GameDetail/GetGameDetailHeader?gameId={gid}"))
+    lineup_html = get(f"/umbraco/GameCenter/GameDetail/GetGameLineup?gameId={gid}")
+    tl_html = get(f"/umbraco/GameCenter/GameDetail/GetTimeline?gameId={gid}")
+    if lineup_html is None or tl_html is None:
+        return None  # spaeter nochmals versuchen
+    lineup = parse_lineup(lineup_html)
+    goals = parse_timeline(tl_html)
+    stats = {}  # (team,name) -> [num,pos,gp,g,a,pp,sh,gw]
+
+    def row(team, name):
+        key = f"{team}|{name}"
+        if key not in stats:
+            info = lineup.get(team, {}).get(name, {"num": "", "pos": ""})
+            stats[key] = [info["num"], info["pos"], 0, 0, 0, 0, 0, 0]
+        return stats[key]
+
+    for team, players in lineup.items():
+        for name in players:
+            row(team, name)[2] = 1
+    problems = []
+    for gl in goals:
+        if gl["scorer"] not in lineup.get(gl["team"], {}):
+            problems.append(f"Torschuetze nicht in Aufstellung: {gl['team']} / {gl['scorer']}")
+        r = row(gl["team"], gl["scorer"])
+        r[3] += 1
+        if "PP" in gl["tags"]:
+            r[5] += 1
+        if "SH" in gl["tags"]:
+            r[6] += 1
+        if "GWG" in gl["tags"]:
+            r[7] += 1
+        for a in gl["assists"]:
+            row(gl["team"], a)[4] += 1
+    p = [tuple(map(int, x.split(":"))) for x in head["periods"]]
+    score = (sum(a for a, b in p), sum(b for a, b in p)) if p else (None, None)
+    reg = (sum(a for a, b in p[:3]), sum(b for a, b in p[:3])) if p else (0, 0)
+    kind = "reg"
+    if p and score[0] == score[1] or re.search(r"\b(SO|PS)\b", head["extra"]):
+        kind = "so"  # nach Penaltyschiessen
+    elif len(p) >= 4 or "OT" in head["extra"]:
+        kind = "ot"
+    if score[0] is not None and kind != "so" and score[0] + score[1] != len(goals):
+        problems.append(f"Tore im Verlauf ({len(goals)}) passen nicht zum Resultat {score}")
+    g.update({"date": head["date"], "periods": head["periods"], "kind": kind,
+              "teams": list(lineup.keys()), "stats": stats, "problems": problems, "done": True})
+    return g
+
+
+# --------------------------------------------------------------------- Scan & Cache
+def load_json(path, default):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def scan(ids):
+    with ThreadPoolExecutor(WORKERS) as ex:
+        for gid, html in zip(ids, ex.map(lambda i: get(f"/umbraco/GameCenter/GameShort/Get?gameId={i}&displayStyle=compact", tries=2), ids)):
+            yield gid, parse_short(html)
+
+
+def main():
+    cache = load_json(CACHE_FILE, {"meta": {}, "games": {}})
+    games = cache["games"]
+    meta = cache["meta"]
+    full = os.environ.get("FULL_SCAN") == "1" or not games
+    max_seen = int(meta.get("max_seen", ID_FIRST))
+
+    if full:
+        ids = list(range(ID_FIRST, max(ID_LAST_INITIAL, max_seen + LOOKAHEAD) + 1))
+    else:
+        recheck = [int(i) for i, g in games.items() if g["status"] not in ("final", "abandoned")]
+        ids = sorted(set(recheck) | set(range(max_seen - 200, max_seen + LOOKAHEAD + 1)))
+    print(f"Pruefe {len(ids)} IDs ({'voller Scan' if full else 'offene + neue'}) ...", flush=True)
+
+    found = 0
+    missing = set()
+    ids_set = set(ids)
+    for gid, sh in scan(ids):
+        if not sh:
+            missing.add(gid)
+            continue
+        max_seen = max(max_seen, gid)
+        if not sh["lg"] or not sh["rs"]:
+            continue
+        found += 1
+        old = games.get(sh["id"], {})
+        if old.get("done") and sh["status"] == "final":
+            continue
+        old.pop("missing", None)
+        old.update(sh)
+        games[sh["id"]] = old
+    meta["max_seen"] = max_seen
+    # Spiele, die nicht mehr existieren (gestrichen), aus dem Cache entfernen
+    for gid, g in list(games.items()):
+        if g.get("done") or int(gid) not in ids_set:
+            continue
+        if int(gid) in missing:
+            g["missing"] = g.get("missing", 0) + 1
+            if g["missing"] >= 2:
+                del games[gid]
+        else:
+            g.pop("missing", None)
+
+    todo = [g for g in games.values() if g["status"] == "final" and not g.get("done")]
+    print(f"{found} U14-Spiele gefunden, {len(todo)} neue beendete Spiele werden ausgewertet ...", flush=True)
+    with ThreadPoolExecutor(max(2, WORKERS // 2)) as ex:
+        for res in ex.map(evaluate_game, todo):
+            if res and res.get("problems"):
+                print("  Hinweis", res["id"], "; ".join(res["problems"]))
+
+    meta["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    os.makedirs(DATA, exist_ok=True)
+    with open(CACHE_FILE, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+    stats = build_stats(cache)
+    with open(STATS_FILE, "w", encoding="utf-8") as f:
+        json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"Fertig: Elit {stats['games']['elit']} Spiele, Top {stats['games']['top']} Spiele, Stand {stats['stand']}")
+
+
+# ----------------------------------------------------------------- Auswertung gesamt
+def jahrgaenge():
+    auto = {norm(k): v for k, v in load_json(JG_AUTO, {}).items()}
+    for k, v in load_json(JG_MANUAL, {}).items():
+        if k.startswith("_"):
+            continue
+        auto[norm(k)] = [str(v), "Geburtsjahrgang laut eigener Angabe"]
+    return auto
+
+
+def build_stats(cache):
+    jg = jahrgaenge()
+    games = [g for g in cache["games"].values() if g.get("done")]
+    out = {"stand": max((g["date"] for g in games if g.get("date")), default=""),
+           "updated": cache["meta"].get("updated", ""), "games": {}, "players": {}, "tables": {},
+           "open": {}}
+    for lg in ("elit", "top"):
+        lg_games = [g for g in games if g["lg"] == lg]
+        out["games"][lg] = len(lg_games)
+        out["open"][lg] = sum(1 for g in cache["games"].values()
+                              if g["lg"] == lg and g["status"] in ("open", "live"))
+        # Region und Gruppe pro Team: haeufigster Wert
+        team_reg, team_gr = defaultdict(Counter), defaultdict(Counter)
+        for g in cache["games"].values():
+            if g["lg"] != lg:
+                continue
+            for t in (g.get("home"), g.get("away")):
+                if t:
+                    team_reg[t][g["region"]] += 1
+                    if g.get("gr"):
+                        team_gr[t][g["gr"]] += 1
+        agg = {}
+        for g in lg_games:
+            for key, s in g["stats"].items():
+                team, name = key.split("|", 1)
+                a = agg.setdefault(key, [team, name, s[0], s[1], 0, 0, 0, 0, 0, 0])
+                if s[0]:
+                    a[2] = s[0]
+                if s[1] and (not a[3] or a[3] == "G"):
+                    a[3] = s[1]
+                for i in range(6):
+                    a[4 + i] += s[2 + i]
+        rows = []
+        for team, name, num, pos, gp, gl, asst, pp, sh, gw in agg.values():
+            reg = team_reg[team].most_common(1)[0][0] if team_reg[team] else ""
+            gr = team_gr[team].most_common(1)[0][0] if (lg == "top" and team_gr[team]) else ""
+            j = jg.get(norm(name), ["", ""])
+            rows.append([reg, gr, team, name, num, pos, gp, gl, asst, gl + asst, pp, sh, gw, j[0], j[1]])
+        out["players"][lg] = rows
+        out["tables"][lg] = tables(cache, lg, team_reg, team_gr)
+    return out
+
+
+def tables(cache, lg, team_reg, team_gr):
+    st = {}
+
+    def S(t):
+        if t not in st:
+            st[t] = {"team": t, "reg": team_reg[t].most_common(1)[0][0] if team_reg[t] else "",
+                     "gr": team_gr[t].most_common(1)[0][0] if team_gr[t] else "",
+                     "sp": 0, "w": 0, "otw": 0, "otl": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0, "open": 0}
+        return st[t]
+
+    for g in cache["games"].values():
+        if g["lg"] != lg or not g.get("home") or not g.get("away"):
+            continue
+        A, B = S(g["home"]), S(g["away"])
+        if not g.get("done"):
+            if g["status"] in ("open", "live"):
+                A["open"] += 1
+                B["open"] += 1
+            continue
+        p = [tuple(map(int, x.split(":"))) for x in g.get("periods", [])]
+        if not p:
+            continue
+        ga, gb = sum(x[0] for x in p), sum(x[1] for x in p)
+        if g.get("kind") == "so" and g.get("score"):
+            ga, gb = g["score"]  # Endresultat inkl. Siegtreffer im Penaltyschiessen
+        for X, f, a in ((A, ga, gb), (B, gb, ga)):
+            X["sp"] += 1
+            X["gf"] += f
+            X["ga"] += a
+            if f > a:
+                if g.get("kind") == "reg":
+                    X["w"] += 1; X["pts"] += 3
+                else:
+                    X["otw"] += 1; X["pts"] += 2
+            else:
+                if g.get("kind") == "reg":
+                    X["l"] += 1
+                else:
+                    X["otl"] += 1; X["pts"] += 1
+    groups = defaultdict(list)
+    for t in st.values():
+        groups[f"{t['reg']}|{t['gr']}"].append(t)
+    return {k: sorted(v, key=lambda x: (-x["pts"], -(x["gf"] - x["ga"]), -x["gf"])) for k, v in groups.items()}
+
+
+if __name__ == "__main__":
+    sys.exit(main())

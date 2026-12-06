@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b2a5b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="U14 Skorer">
+<title>U14 Skorer</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f8fb,#0a1626);--panel:light-dark(#fff,#10223a);--ink:light-dark(#0d1b2e,#e8f0f8);--mute:light-dark(#566578,#9fb2c8);--line:light-dark(#dbe4ee,#21385a);--blue:#0b2a5b;--blue2:light-dark(#2f6db5,#6ea8ec);--red:#d7263d;--zebra:light-dark(#f8fbfd,#0d1d33);--hl:light-dark(#fff4d6,#3a3115)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow-x:clip;-webkit-text-size-adjust:100%}
+header{background:var(--blue);color:#fff;padding:calc(env(safe-area-inset-top) + 12px) 14px 0;position:sticky;top:0;z-index:5;border-bottom:4px solid var(--red)}
+.top{display:flex;align-items:center;gap:10px}
+h1{font-size:20px;margin:0;flex:1;font-weight:800;letter-spacing:.2px}
+.stand{font-size:12px;color:#c9d8ea;margin:2px 0 8px}
+#refresh{height:40px;min-width:40px;border-radius:10px;border:1px solid rgba(255,255,255,.4);background:transparent;color:#fff;font:600 14px system-ui;padding:0 12px;display:flex;gap:6px;align-items:center;cursor:pointer}
+#refresh.spin svg{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){#refresh.spin svg{animation:none}}
+.tabs{display:flex;gap:4px}
+.tabs button{flex:1;height:42px;border:0;background:transparent;color:#c9d8ea;font:700 15px system-ui;border-bottom:3px solid transparent;cursor:pointer}
+.tabs button[aria-selected=true]{color:#fff;border-bottom-color:#fff}
+main{padding:12px 12px calc(env(safe-area-inset-bottom) + 24px);max-width:1000px;margin:0 auto}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px}
+input[type=search],select{font:16px system-ui;height:42px;padding:0 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink)}
+input[type=search]{flex:1 1 160px}
+.chip{height:42px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:600 14px system-ui;padding:0 12px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--blue2);color:#fff;border-color:var(--blue2)}
+#filters{display:none;gap:8px;flex-wrap:wrap;margin-bottom:10px}#filters.open{display:flex}
+#filters select{flex:1 1 140px}
+label.ck{display:flex;align-items:center;gap:8px;height:42px;font-size:14px}
+label.ck input{width:20px;height:20px}
+.count{font-size:12px;color:var(--mute);margin:0 0 6px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{font-size:12px;color:var(--mute);font-weight:600;cursor:pointer;user-select:none;position:sticky;top:0;background:var(--panel)}
+th[aria-sort]{color:var(--ink)}th[aria-sort=descending]::after{content:" ▾"}th[aria-sort=ascending]::after{content:" ▴"}
+td.l,th.l{text-align:left;white-space:normal}
+tbody tr:nth-child(even){background:var(--zebra)}
+td.p{font-weight:800;font-size:16px}
+td.rk{color:var(--mute);font-weight:700}
+.nm{font-weight:600}.sub{display:block;font-size:12px;color:var(--mute);font-weight:400}
+.jg{font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:4px;color:var(--mute);font-weight:600}
+.star{border:0;background:none;font-size:18px;line-height:1;color:var(--line);cursor:pointer;padding:0 2px}.star.on{color:#f2a600}
+tr.fav{background:var(--hl)!important}
+.hide-s{display:none}
+@media(min-width:620px){.hide-s{display:table-cell}}
+h2{font-size:17px;margin:16px 0 8px}
+.note{font-size:12px;color:var(--mute);margin-top:14px;line-height:1.5}
+.note a{color:var(--blue2)}
+.toast{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom) + 16px);transform:translateX(-50%);background:#0d1b2e;color:#fff;padding:10px 14px;border-radius:10px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none;max-width:90vw}
+.toast.on{opacity:1}
+.empty{padding:24px;text-align:center;color:var(--mute)}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <h1 id="title">U14 Skorer</h1>
+    <button id="refresh" aria-label="Neueste Daten laden"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg><span>Aktualisieren</span></button>
+  </div>
+  <p class="stand" id="stand">Lade Daten …</p>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-v="elit" aria-selected="true">Elit</button>
+    <button role="tab" data-v="top" aria-selected="false">Top</button>
+    <button role="tab" data-v="tab" aria-selected="false">Tabellen</button>
+  </nav>
+</header>
+<main>
+  <section id="list">
+    <div class="bar">
+      <input type="search" id="q" placeholder="Spieler oder Team suchen" aria-label="Suchen">
+      <button class="chip" id="favBtn" aria-pressed="false">★ Meine</button>
+      <button class="chip" id="filterBtn" aria-expanded="false">Filter</button>
+    </div>
+    <div id="filters">
+      <select id="reg" aria-label="Region"><option value="">Alle Regionen</option><option>Ostschweiz</option><option>Zentralschweiz</option><option>Westschweiz</option></select>
+      <select id="grp" aria-label="Gruppe"><option value="">Alle Gruppen</option><option value="1">Gruppe 1</option><option value="2">Gruppe 2</option><option value="3">Gruppe 3</option></select>
+      <select id="team" aria-label="Team"><option value="">Alle Teams</option></select>
+      <select id="jg" aria-label="Jahrgang"><option value="">Alle Jahrgänge</option><option>2012</option><option>2013</option><option>2014</option><option value="?">Jahrgang unbekannt</option></select>
+      <select id="pos" aria-label="Position"><option value="">Alle Positionen</option><option value="F">Stürmer</option><option value="D">Verteidiger</option><option value="G">Torhüter</option></select>
+      <select id="mode" aria-label="Zählweise"><option value="p">Pro Spieler (Teams zusammen)</option><option value="t">Pro Team getrennt</option></select>
+      <label class="ck"><input type="checkbox" id="pts" checked> nur mit Punkten</label>
+    </div>
+    <p class="count" id="count"></p>
+    <div class="card"><table id="tbl"><thead><tr>
+      <th data-k="rank">Rg</th><th class="l" data-k="name">Spieler</th><th data-k="gp">Sp</th><th data-k="g">T</th><th data-k="a">A</th><th data-k="p">P</th><th data-k="ppg_" class="hide-s">P/Sp</th><th data-k="pp" class="hide-s">PP</th><th data-k="gw" class="hide-s">GWT</th><th aria-label="Favorit"></th>
+    </tr></thead><tbody id="tb"></tbody></table></div>
+  </section>
+  <section id="tables" hidden>
+    <div class="bar">
+      <select id="tlg" aria-label="Liga"><option value="top">U14-Top</option><option value="elit">U14-Elit</option></select>
+      <select id="treg" aria-label="Region"><option>Zentralschweiz</option><option>Ostschweiz</option><option>Westschweiz</option></select>
+    </div>
+    <div id="tout"></div>
+  </section>
+  <p class="note" id="note">Quelle: offizielle Matchberichte im <a href="https://www.sihf.ch/de/game-center/">SIHF Game Center</a>, Regular Season, automatisch ausgewertet. Penalty-Treffer im Shootout zählen nicht. Jg. mit * = abgeleitet (Auswahlspiele, Vorsaison), ? = unsicher, ohne Zeichen = gesichert. Tabellen der U14-Top selbst berechnet (Sieg 3, nach Verlängerung 2/1). <span id="ghlink"></span></p>
+</main>
+<div class="toast" id="toast" role="status"></div>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+let S=null, L={}, view=store.get('view','elit'), sortK='rank', dir=1, favs=new Set(store.get('favs',[])), favOnly=false;
+const short={Ostschweiz:'Ost',Zentralschweiz:'Zentral',Westschweiz:'West'};
+const cmp=(x,y)=>y.p-x.p||y.g-x.g||x.gp-y.gp||x.name.localeCompare(y.name,'de');
+function rankIt(A){A.forEach(x=>x.ppg_=x.gp?x.p/x.gp:0);A.sort(cmp);let rk=0,pr=null;A.forEach((x,i)=>{if(!pr||x.p!==pr.p||x.g!==pr.g||x.gp!==pr.gp)rk=i+1;x.rank=rk;pr=x;});}
+function build(raw){
+  const T=raw.map(r=>({reg:r[0],gr:r[1],team:r[2],name:r[3],num:r[4],pos:r[5],gp:+r[6],g:+r[7],a:+r[8],p:+r[9],pp:+r[10],sh:+r[11],gw:+r[12],jg:r[13]||'',jgs:r[14]||''}));
+  const by={};T.forEach(r=>(by[r.name]=by[r.name]||[]).push(r));
+  const C=Object.values(by).map(rs=>{rs.sort((a,b)=>b.gp-a.gp);const s=k=>rs.reduce((t,r)=>t+r[k],0);const sk=rs.find(r=>r.pos!=='G');const jr=rs.find(r=>r.jg);return{name:rs[0].name,team:rs[0].team,teams:rs,pos:(sk||rs[0]).pos,gp:s('gp'),g:s('g'),a:s('a'),p:s('p'),pp:s('pp'),sh:s('sh'),gw:s('gw'),jg:jr?jr.jg:'',jgs:jr?jr.jgs:''};});
+  T.forEach(r=>r.teams=[r]);rankIt(C);rankIt(T);return{T,C};
+}
+const tag=r=>short[r.reg]||r.reg;
+const teamLine=x=>x.teams.length>1?x.teams.map(r=>esc(r.team)+' ('+r.p+')').join(' · '):esc(x.team)+(x.teams[0].reg?' · '+tag(x.teams[0])+(x.teams[0].gr?' Gr. '+x.teams[0].gr:''):'');
+const jgMark=x=>!x.jg?'':`<span class="jg" title="${esc(x.jgs)}">${esc(x.jg)}${x.jgs.startsWith('unsicher')?'?':(/^Geburt/.test(x.jgs)?'':'*')}</span>`;
+function fmtDate(iso){if(!iso)return'';const[y,m,d]=iso.split('-');return d+'.'+m+'.'+y;}
+function setData(d){
+  S=d; L={elit:build(d.players.elit||[]),top:build(d.players.top||[])};
+  const up=d.updated?new Date(d.updated):null;
+  $('stand').textContent=`Stand: Spiele bis ${fmtDate(d.stand)} · Elit ${d.games.elit} · Top ${d.games.top} Spiele`+(up&&!isNaN(up)?` · abgerufen ${up.toLocaleString('de-CH',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}`:'');
+  fillTeams(); render();
+}
+function fillTeams(){
+  if(view==='tab'||!L[view])return;
+  const sel=$('team'),keep=sel.value;const teams=[...new Set(L[view].T.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'de'));
+  sel.innerHTML='<option value="">Alle Teams</option>'+teams.map(t=>`<option>${esc(t)}</option>`).join('');if(teams.includes(keep))sel.value=keep;
+}
+const ths=[...document.querySelectorAll('#tbl th[data-k]')];
+function render(){
+  if(!S)return;
+  document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===view));
+  $('list').hidden=view==='tab';$('tables').hidden=view!=='tab';
+  if(view==='tab')return renderTables();
+  $('grp').style.display=view==='top'?'':'none';if(view!=='top')$('grp').value='';
+  const D=L[view];const q=$('q').value.trim().toLowerCase(),tm=$('team').value,ps=$('pos').value,only=$('pts').checked,rg=$('reg').value,gr=$('grp').value,jf=$('jg').value;
+  const SRC=$('mode').value==='t'?D.T:D.C;
+  let R=SRC.filter(x=>(!favOnly||favs.has(x.name))&&(!q||x.name.toLowerCase().includes(q)||x.teams.some(r=>r.team.toLowerCase().includes(q)))&&(!tm||x.teams.some(r=>r.team===tm))&&(!rg||x.teams.some(r=>r.reg===rg&&(!gr||r.gr===gr)))&&(rg||!gr||x.teams.some(r=>r.gr===gr))&&(!ps||x.pos===ps)&&(!jf||(jf==='?'?!x.jg:x.jg===jf))&&(!only||x.p>0||favOnly));
+  if(sortK!=='rank')R=R.slice().sort((x,y)=>{const a=x[sortK],b=y[sortK];const c=typeof a==='string'?a.localeCompare(b,'de'):a-b;return dir*c||cmp(x,y);});else if(dir<0)R=R.slice().reverse();
+  ths.forEach(t=>t.dataset.k===sortK?t.setAttribute('aria-sort',dir>0?'ascending':'descending'):t.removeAttribute('aria-sort'));
+  const MAX=300;$('count').textContent=R.length+' Spieler'+(R.length>MAX?` – die ersten ${MAX}; Suche oder Filter grenzen ein`:'');
+  $('tb').innerHTML=R.length?R.slice(0,MAX).map(x=>{const f=favs.has(x.name);return `<tr class="${f?'fav':''}"><td class="rk">${x.rank}</td><td class="l"><span class="nm">${esc(x.name)}</span>${jgMark(x)}<span class="sub">${teamLine(x)}</span></td><td>${x.gp}</td><td>${x.g}</td><td>${x.a}</td><td class="p">${x.p}</td><td class="hide-s">${x.ppg_.toFixed(2)}</td><td class="hide-s">${x.pp}</td><td class="hide-s">${x.gw}</td><td><button class="star ${f?'on':''}" data-n="${esc(x.name)}" aria-label="${f?'Aus Meine entfernen':'Zu Meine hinzufügen'}">★</button></td></tr>`}).join(''):`<tr><td colspan="10" class="empty">${favOnly&&!favs.size?'Tippe auf ★ bei einem Spieler, um ihn hier zu sammeln.':'Keine Spieler gefunden.'}</td></tr>`;
+}
+function renderTables(){
+  const lg=$('tlg').value,rg=$('treg').value,T=(S.tables||{})[lg]||{};let h='';
+  const keys=Object.keys(T).filter(k=>k.split('|')[0]===rg).sort();
+  if(!keys.length){$('tout').innerHTML='<p class="empty">Für diese Auswahl gibt es noch keine Tabelle.'+(lg==='elit'?' Die Elit-Tabellen entstehen beim ersten automatischen Abruf; offizielle Tabellen gibt es auch im SIHF Game Center.':'')+'</p>';return;}
+  for(const k of keys){const g=k.split('|')[1];const A=T[k];
+    h+=`<h2>${g?'Gruppe '+esc(g):esc(rg)}</h2><div class="card"><table><thead><tr><th>Rg</th><th class="l">Team</th><th>Sp</th><th>S</th><th class="hide-s">SnV</th><th class="hide-s">NnV</th><th>N</th><th>Tore</th><th>Pkt</th><th class="hide-s">Pkt/Sp</th></tr></thead><tbody>`;
+    let rk=0,pr=null;A.forEach((x,i)=>{const d=x.gf-x.ga;if(!pr||x.pts!==pr.pts||d!==pr.gf-pr.ga||x.gf!==pr.gf)rk=i+1;pr=x;
+      h+=`<tr><td class="rk">${rk}</td><td class="l nm">${esc(x.team.replace(/\s+/g,' '))}</td><td>${x.sp}</td><td>${x.w}</td><td class="hide-s">${x.otw}</td><td class="hide-s">${x.otl}</td><td>${x.l}</td><td>${x.gf}:${x.ga}</td><td class="p">${x.pts}</td><td class="hide-s">${x.sp?(x.pts/x.sp).toFixed(2):'–'}</td></tr>`;});
+    h+='</tbody></table></div>';}
+  $('tout').innerHTML=h;
+}
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2600);}
+async function load(user){
+  const btn=$('refresh');btn.classList.add('spin');
+  try{const r=await fetch('data/stats.json?ts='+Date.now(),{cache:'no-store'});if(!r.ok)throw new Error(r.status);const d=await r.json();const prev=S&&S.updated;setData(d);
+    if(user)toast(prev&&prev===d.updated?'Schon auf dem neuesten Stand':'Neue Daten geladen');}
+  catch(e){if(user)toast('Keine Verbindung – zeige gespeicherten Stand');}
+  finally{btn.classList.remove('spin');}
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);sortK='rank';dir=1;fillTeams();render();}));
+ths.forEach(t=>t.addEventListener('click',()=>{const k=t.dataset.k;if(k===sortK)dir=-dir;else{sortK=k;dir=(k==='name'||k==='rank')?1:-1;}render();}));
+['q','team','pos','pts','grp','mode','reg','jg'].forEach(id=>$(id).addEventListener('input',render));
+['tlg','treg'].forEach(id=>$(id).addEventListener('input',()=>{store.set(id,$(id).value);renderTables();}));
+$('tlg').value=store.get('tlg','top');$('treg').value=store.get('treg','Zentralschweiz');
+$('filterBtn').addEventListener('click',()=>{const o=$('filters').classList.toggle('open');$('filterBtn').setAttribute('aria-expanded',o);});
+$('favBtn').addEventListener('click',()=>{favOnly=!favOnly;$('favBtn').setAttribute('aria-pressed',favOnly);render();});
+$('tb').addEventListener('click',e=>{const b=e.target.closest('.star');if(!b)return;const n=b.dataset.n;favs.has(n)?favs.delete(n):favs.add(n);store.set('favs',[...favs]);render();});
+$('refresh').addEventListener('click',()=>load(true));
+const m=location.hostname.match(/^([^.]+)\.github\.io$/);const repo=location.pathname.split('/').filter(Boolean)[0];
+if(m&&repo)$('ghlink').innerHTML=`Neue Spiele werden jeden Abend automatisch geholt. Sofort holen: <a href="https://github.com/${esc(m[1])}/${esc(repo)}/actions/workflows/update.yml">Abruf auf GitHub starten</a> (dort «Run workflow»), danach hier «Aktualisieren».`;
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+load(false);
+}
+</script>
+</body>
+</html>

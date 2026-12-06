@@ -1,0 +1,47 @@
+name: Daten aktualisieren
+
+on:
+  workflow_dispatch:
+    inputs:
+      voll:
+        description: "Ganzen ID-Bereich neu absuchen (dauert länger)"
+        type: boolean
+        default: false
+  schedule:
+    # Zeiten in UTC (Schweiz im Winter = UTC+1)
+    - cron: "17 21 * * *"      # jeden Abend ca. 22:17
+    - cron: "47 13,17 * * 6,0" # Sa und So zusätzlich ca. 14:47 und 18:47
+    - cron: "37 2 * * 1"       # Montag früh: voller Kontrollscan
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daten
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests beautifulsoup4
+      - name: Spiele abrufen und auswerten
+        env:
+          FULL_SCAN: ${{ (github.event.inputs.voll == 'true' || github.event.schedule == '37 2 * * 1') && '1' || '0' }}
+        run: python scraper/update.py
+      - name: Neue Daten speichern
+        run: |
+          git config user.name "u14-bot"
+          git config user.email "u14-bot@users.noreply.github.com"
+          git add data/
+          if git diff --cached --quiet; then
+            echo "Keine Änderungen."
+          else
+            git commit -m "Daten aktualisiert $(date -u +'%Y-%m-%d %H:%M') UTC"
+            git push
+          fi
