@@ -289,7 +289,24 @@ def save(cache):
     os.replace(tmp, CACHE_FILE)
 
 
+def probe():
+    """Kurzer Test mit einem bekannten Spiel, damit Abrufprobleme im Log sichtbar sind."""
+    url = BASE + "/umbraco/GameCenter/GameShort/Get?gameId=20270009254400&displayStyle=compact"
+    try:
+        r = session.get(url, timeout=20)
+        body = r.text[:300].replace("\n", " ")
+        print(f"Test-Abruf: HTTP {r.status_code}, {len(r.text)} Zeichen, Server={r.headers.get('server')}", flush=True)
+        print(f"  Anfang: {body}", flush=True)
+        return r.status_code == 200 and "data-game-id" in r.text
+    except requests.RequestException as e:
+        print(f"Test-Abruf fehlgeschlagen: {e!r}", flush=True)
+        return False
+
+
 def main():
+    if not probe():
+        print("SIHF liefert keine Spieldaten - Abbruch, bisherige Daten bleiben.")
+        sys.exit(0)
     cache = load_json(CACHE_FILE, {"meta": {}, "games": {}})
     games = cache["games"]
     meta = cache["meta"]
