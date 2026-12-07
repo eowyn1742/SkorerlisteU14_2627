@@ -215,8 +215,11 @@ def evaluate_game(g):
     tl_html = get(f"/umbraco/GameCenter/GameDetail/GetTimeline?gameId={gid}")
     if lineup_html is None or tl_html is None:
         return None  # spaeter nochmals versuchen
-    lineup = parse_lineup(lineup_html)
-    goals = parse_timeline(tl_html)
+    return apply_parsed(g, head, parse_lineup(lineup_html), parse_timeline(tl_html))
+
+
+def apply_parsed(g, head, lineup, goals):
+    """Wertet bereits gelesene Daten (Kopf, Aufstellung, Tore) eines Spiels aus."""
     stats = {}  # (team,name) -> [num,pos,gp,g,a,pp,sh,gw]
 
     def row(team, name):
@@ -509,3 +512,39 @@ def tables(cache, lg, team_reg, team_gr):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+# ------------------------------------------------- Import aus dem Browser (Claude)
+def import_browser(path):
+    """Liest eine vom Browser erzeugte JSON-Datei {"short":[...], "detail":{id:{head,lineup,goals}}}
+    und aktualisiert Cache und stats.json."""
+    data = load_json(path, {})
+    cache = load_json(CACHE_FILE, {"meta": {}, "games": {}})
+    games = cache["games"]
+    n_new = 0
+    for sh in data.get("short", []):
+        if not sh.get("lg") or not sh.get("rs"):
+            continue
+        old = games.get(sh["id"], {})
+        if old.get("done") and sh["status"] == "final":
+            continue
+        old.update(sh)
+        games[sh["id"]] = old
+    for gid, d in data.get("detail", {}).items():
+        g = games.get(gid)
+        if g and not g.get("done"):
+            apply_parsed(g, d["head"], d["lineup"], d["goals"])
+            n_new += 1
+            if g.get("problems"):
+                print("  Hinweis", gid, "; ".join(g["problems"]))
+    for gid in data.get("gone", []):
+        if gid in games and not games[gid].get("done"):
+            del games[gid]
+    ids = [int(i) for i in games]
+    cache["meta"]["max_seen"] = max(ids + [int(cache["meta"].get("max_seen", ID_FIRST))])
+    cache["meta"]["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    save(cache)
+    stats = build_stats(cache)
+    with open(STATS_FILE, "w", encoding="utf-8") as f:
+        json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
+    print(f"{n_new} Spiele neu ausgewertet. Elit {stats['games']['elit']}, Top {stats['games']['top']}, Stand {stats['stand']}")
