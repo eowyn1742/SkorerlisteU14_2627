@@ -16,6 +16,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import unicodedata
 from collections import Counter, defaultdict
@@ -36,11 +37,18 @@ JG_MANUAL = os.path.join(DATA, "jahrgaenge_manuell.json")
 SEASON_PREFIX = 2027_0009  # Saison 2026/27: IDs 20270009xxxxxx
 ID_FIRST = 20270009250000
 ID_LAST_INITIAL = 20270009270000
-LOOKAHEAD = 3000           # so weit ueber die hoechste bekannte ID hinaus suchen
+LOOKAHEAD = 1500           # so weit ueber die hoechste bekannte ID hinaus suchen
+# Bekannte ID-Bloecke der U14-Spiele 2026/27 (Elit und Top inkl. verschobene Spiele).
+# Der "volle" Scan sucht nur hier (+ Reserve) statt 20'000 IDs abzuklappern.
+KNOWN_BLOCKS = [(20270009254300, 20270009254900), (20270009256850, 20270009257550),
+                (20270009258300, 20270009259350), (20270009262850, 20270009265200)]
+TIME_BUDGET = float(os.environ.get("TIME_BUDGET_MIN", "40")) * 60   # danach sauber speichern
+T0 = time.time()
+LOCK = threading.Lock()
 LEAGUES = {"122": "elit", "123": "top"}
 VERLAUF_TEAM = "EHC Olten Prospect"   # Team fuer den Reiter "Verlauf"
 VERLAUF_LG = "elit"
-WORKERS = int(os.environ.get("WORKERS", "8"))
+WORKERS = int(os.environ.get("WORKERS", "10"))
 
 HEADERS = {
     "User-Agent": "U14-Skorerliste (privat, GitHub Action; 1x taeglich)",
@@ -54,14 +62,15 @@ session.headers.update(HEADERS)
 def get(path, tries=3):
     for i in range(tries):
         try:
-            r = session.get(BASE + path, timeout=30)
+            r = session.get(BASE + path, timeout=15)
             if r.status_code == 200:
                 return r.text
             if r.status_code in (404, 500):
                 return None          # ID existiert nicht
         except requests.RequestException:
             pass
-        time.sleep(1.5 * (i + 1))
+        if i + 1 < tries:
+            time.sleep(1.0 * (i + 1))
     return None
 
 
@@ -244,8 +253,9 @@ def evaluate_game(g):
         kind = "ot"
     if score[0] is not None and kind != "so" and score[0] + score[1] != len(goals):
         problems.append(f"Tore im Verlauf ({len(goals)}) passen nicht zum Resultat {score}")
-    g.update({"date": head["date"], "periods": head["periods"], "kind": kind,
-              "teams": list(lineup.keys()), "stats": stats, "problems": problems, "done": True})
+    with LOCK:
+        g.update({"date": head["date"], "periods": head["periods"], "kind": kind,
+                  "teams": list(lineup.keys()), "stats": stats, "problems": problems, "done": True})
     return g
 
 
@@ -258,10 +268,25 @@ def load_json(path, default):
         return default
 
 
+def elapsed():
+    return time.time() - T0
+
+
 def scan(ids):
     with ThreadPoolExecutor(WORKERS) as ex:
-        for gid, html in zip(ids, ex.map(lambda i: get(f"/umbraco/GameCenter/GameShort/Get?gameId={i}&displayStyle=compact", tries=2), ids)):
+        it = ex.map(lambda i: get(f"/umbraco/GameCenter/GameShort/Get?gameId={i}&displayStyle=compact", tries=2), ids)
+        for n, (gid, html) in enumerate(zip(ids, it), 1):
+            if n % 500 == 0:
+                print(f"  {n}/{len(ids)} IDs geprueft ({elapsed()/60:.1f} min)", flush=True)
             yield gid, parse_short(html)
+
+
+def save(cache):
+    os.makedirs(DATA, exist_ok=True)
+    tmp = CACHE_FILE + ".tmp"
+    with LOCK, open(tmp, "w", encoding="utf-8") as f:
+        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+    os.replace(tmp, CACHE_FILE)
 
 
 def main():
@@ -272,7 +297,12 @@ def main():
     max_seen = int(meta.get("max_seen", ID_FIRST))
 
     if full:
-        ids = list(range(ID_FIRST, max(ID_LAST_INITIAL, max_seen + LOOKAHEAD) + 1))
+        ids = set()
+        for a, b in KNOWN_BLOCKS:
+            ids |= set(range(a, b + 1))
+        ids |= set(range(max_seen - 200, max_seen + LOOKAHEAD + 1))
+        ids |= {int(i) for i in games}
+        ids = sorted(ids)
     else:
         recheck = [int(i) for i, g in games.items() if g["status"] not in ("final", "abandoned")]
         ids = sorted(set(recheck) | set(range(max_seen - 200, max_seen + LOOKAHEAD + 1)))
@@ -309,16 +339,36 @@ def main():
 
     todo = [g for g in games.values() if g["status"] == "final" and not g.get("done")]
     print(f"{found} U14-Spiele gefunden, {len(todo)} neue beendete Spiele werden ausgewertet ...", flush=True)
-    with ThreadPoolExecutor(max(2, WORKERS // 2)) as ex:
-        for res in ex.map(evaluate_game, todo):
-            if res and res.get("problems"):
-                print("  Hinweis", res["id"], "; ".join(res["problems"]))
-
     meta["updated"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    os.makedirs(DATA, exist_ok=True)
-    with open(CACHE_FILE, "w", encoding="utf-8") as f:
-        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+    save(cache)
+    print(f"Scan fertig nach {elapsed()/60:.1f} min", flush=True)
+    done_n = 0
+    with ThreadPoolExecutor(max(2, WORKERS // 2)) as ex:
+        futs = []
+        for g in todo:
+            futs.append(ex.submit(lambda g=g: None if elapsed() > TIME_BUDGET else evaluate_game(g)))
+        for fu in futs:
+            res = fu.result()
+            if res is None:
+                continue
+            done_n += 1
+            if res.get("problems"):
+                print("  Hinweis", res["id"], "; ".join(res["problems"]))
+            if done_n % 25 == 0:
+                save(cache)
+                print(f"  {done_n}/{len(todo)} Spiele ausgewertet ({elapsed()/60:.1f} min)", flush=True)
+    if done_n < len(todo):
+        print(f"{len(todo)-done_n} Spiele noch nicht ausgewertet (Zeitbudget/Abruffehler) - folgen beim naechsten Lauf.")
+
+    save(cache)
     stats = build_stats(cache)
+    old = load_json(STATS_FILE, {}).get("games", {})
+    new_n = stats["games"]["elit"] + stats["games"]["top"]
+    if new_n < old.get("elit", 0) + old.get("top", 0):
+        # Cache noch im Aufbau (erster Lauf) oder SIHF nicht erreichbar:
+        # bisherige App-Daten nicht durch eine kuerzere Liste ersetzen.
+        print(f"Erst {new_n} Spiele im Cache - stats.json bleibt vorerst unveraendert.")
+        return
     with open(STATS_FILE, "w", encoding="utf-8") as f:
         json.dump(stats, f, ensure_ascii=False, separators=(",", ":"))
     print(f"Fertig: Elit {stats['games']['elit']} Spiele, Top {stats['games']['top']} Spiele, Stand {stats['stand']}")
