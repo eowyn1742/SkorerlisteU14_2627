@@ -2,7 +2,13 @@
 
 Eine kleine App fürs Handy. Sie zeigt die Skorerlisten der U14-Elit und
 U14-Top (alle Regionen, Regular Season 2026/27) und die selbst berechneten
-Tabellen der U14-Top. Die Daten holt eine GitHub Action automatisch beim SIHF
+Tabellen der U14-Top.
+
+> **Stand Dez. 2026:** SIHF blockiert Abrufe von GitHub-Servern (HTTP 400). Der Zeitplan
+> der Action ist deshalb abgeschaltet; neue Daten kommen über Claude im Chat
+> («aktualisiere die App»), der sie über den Browser am PC holt und `data/stats.json` hochlädt.
+
+Ursprünglich holte eine GitHub Action die Daten automatisch beim SIHF
 Game Center – jeden Abend und an Spieltagen (Sa/So) zusätzlich nachmittags und
 abends.
 

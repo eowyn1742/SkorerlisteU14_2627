@@ -1,4 +1,6 @@
 name: Daten aktualisieren
+# Hinweis: SIHF blockiert Abrufe von GitHub-Servern (HTTP 400). Zeitplan deshalb
+# abgeschaltet; aktualisiert wird ueber Claude im Chat. Manueller Start bleibt moeglich.
 
 on:
   workflow_dispatch:
@@ -7,11 +9,6 @@ on:
         description: "Ganzen ID-Bereich neu absuchen (dauert länger)"
         type: boolean
         default: false
-  schedule:
-    # Zeiten in UTC (Schweiz im Winter = UTC+1)
-    - cron: "17 21 * * *"      # jeden Abend ca. 22:17
-    - cron: "47 13,17 * * 6,0" # Sa und So zusätzlich ca. 14:47 und 18:47
-    - cron: "37 2 * * 1"       # Montag früh: Kontrollscan aller bekannten ID-Bereiche
 
 permissions:
   contents: write
