@@ -88,6 +88,7 @@ h2{font-size:17px;margin:16px 0 8px}
     <button role="tab" data-v="top" aria-selected="false">Top</button>
     <button role="tab" data-v="tab" aria-selected="false">Tabellen</button>
     <button role="tab" data-v="ver" aria-selected="false">Verlauf</button>
+    <button role="tab" data-v="sel" aria-selected="false">Auswahl</button>
   </nav>
 </header>
 <main>
@@ -117,6 +118,18 @@ h2{font-size:17px;margin:16px 0 8px}
       <select id="treg" aria-label="Region"><option>Zentralschweiz</option><option>Ostschweiz</option><option>Westschweiz</option></select>
     </div>
     <div id="tout"></div>
+  </section>
+  <section id="sel" hidden>
+    <h2 id="stitle" style="margin:4px 0 0"></h2>
+    <p class="count" id="ssub"></p>
+    <div class="bar">
+      <select id="steam" aria-label="Team"><option value="">Alle Teams</option></select>
+      <label class="ck"><input type="checkbox" id="spts"> nur mit Punkten</label>
+    </div>
+    <p class="count" id="scount"></p>
+    <div class="card"><table><thead><tr><th>Rg</th><th class="l">Spieler</th><th>Sp</th><th>T</th><th>A</th><th>P</th><th class="hide-s">PP</th><th class="hide-s">GW</th></tr></thead><tbody id="stb"></tbody></table></div>
+    <h2 style="margin:18px 0 8px">Resultate</h2>
+    <div class="card"><table><tbody id="sgames"></tbody></table></div>
   </section>
   <section id="verlauf" hidden>
     <h2 id="vtitle" style="margin:4px 0 0">Punkteverlauf</h2>
@@ -177,10 +190,11 @@ const ths=[...document.querySelectorAll('#tbl th[data-k]')];
 function render(){
   if(!S)return;
   document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===view));
-  $('list').hidden=!(view==='elit'||view==='top');$('tables').hidden=view!=='tab';$('verlauf').hidden=view!=='ver';$('settings').hidden=view!=='set';$('note').hidden=view==='set';
+  $('list').hidden=!(view==='elit'||view==='top');$('tables').hidden=view!=='tab';$('verlauf').hidden=view!=='ver';$('sel').hidden=view!=='sel';$('settings').hidden=view!=='set';$('note').hidden=view==='set';
   $('gear').setAttribute('aria-pressed',view==='set');
   if(view==='tab')return renderTables();
   if(view==='ver')return renderVerlauf();
+  if(view==='sel')return renderSel();
   if(view==='set')return renderSettings();
   $('grp').style.display=view==='top'?'':'none';if(view!=='top')$('grp').value='';
   const D=L[view];const q=$('q').value.trim().toLowerCase(),tm=$('team').value,ps=$('pos').value,only=$('pts').checked,rg=$('reg').value,gr=$('grp').value,jf=$('jg').value;
@@ -193,6 +207,18 @@ function render(){
   const MAX=300;$('count').textContent=R.length+' Spieler'+(base.length!==SRC.length?' · Rang innerhalb Filter':'')+(R.length>MAX?` – die ersten ${MAX}; Suche oder Filter grenzen ein`:'');
   $('tb').innerHTML=R.length?R.slice(0,MAX).map(x=>{const f=favs.has(x.name);return `<tr class="${f?'fav':''}"><td class="rk">${x._r}</td><td class="l"><span class="nm">${esc(x.name)}</span>${jgMark(x)}<span class="sub">${teamLine(x)}</span></td><td>${x.gp}</td><td>${x.g}</td><td>${x.a}</td><td class="p">${x.p}</td><td class="hide-s">${x.ppg_.toFixed(2)}</td><td class="hide-s">${x.pp}</td><td class="hide-s">${x.gw}</td><td><button class="star ${f?'on':''}" data-n="${esc(x.name)}" aria-label="${f?'Aus Meine entfernen':'Zu Meine hinzufügen'}">★</button></td></tr>`}).join(''):`<tr><td colspan="10" class="empty">${favOnly&&!favs.size?'Tippe auf ★ bei einem Spieler, um ihn hier zu sammeln.':'Keine Spieler gefunden.'}</td></tr>`;
 }
+function renderSel(){
+  const A=(S.auswahl||[])[0];if(!A){$('stitle').textContent='Keine Auswahlspiele erfasst';return;}
+  $('stitle').textContent=A.title;$('ssub').textContent=A.sub;
+  const T=A.rows.map(r=>({team:r[0],name:r[1],num:r[2],pos:r[3],gp:r[4],g:r[5],a:r[6],p:r[5]+r[6],pp:r[7],gw:r[9]}));
+  T.sort((x,y)=>y.p-x.p||y.g-x.g||x.gp-y.gp||x.name.localeCompare(y.name,'de'));
+  let rk=0,pr=null;T.forEach((x,i)=>{if(!pr||x.p!==pr.p||x.g!==pr.g||x.gp!==pr.gp)rk=i+1;x.r=rk;pr=x;});
+  const sel=$('steam');if(sel.options.length<2)[...new Set(T.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'de')).forEach(t=>sel.insertAdjacentHTML('beforeend',`<option>${esc(t)}</option>`));
+  const tm=sel.value,only=$('spts').checked;const R=T.filter(x=>(!tm||x.team===tm)&&(!only||x.p>0));
+  $('scount').textContent=R.length+' von '+T.length+' Spielern';
+  $('stb').innerHTML=R.map(x=>`<tr class="${favs.has(x.name)?'fav':''}"><td class="rk">${x.r}</td><td class="l"><span class="nm">${esc(x.name)}</span><span class="sub">${esc(x.team)} · #${esc(x.num)} ${x.pos}</span></td><td>${x.gp}</td><td>${x.g}</td><td>${x.a}</td><td class="p">${x.p}</td><td class="hide-s">${x.pp}</td><td class="hide-s">${x.gw}</td></tr>`).join('');
+  $('sgames').innerHTML=A.games.map(([d,h,a,sc])=>`<tr><td class="l">${d}</td><td class="l">${esc(h)} – ${esc(a)}</td><td class="p">${sc}</td></tr>`).join('');
+}
 function renderTables(){
   const lg=$('tlg').value,rg=$('treg').value,T=(S.tables||{})[lg]||{};let h='';
   const keys=Object.keys(T).filter(k=>k.split('|')[0]===rg).sort();
@@ -204,7 +230,7 @@ function renderTables(){
     h+='</tbody></table></div>';}
   $('tout').innerHTML=h;
 }
-const APP_VERSION='1.4 (14.12.2026)';
+const APP_VERSION='1.5 (14.12.2026)';
 const PAL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 let vsel=null, vidx=null;
 function vData(){
@@ -259,6 +285,7 @@ document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',
 ptsDefault();
 ths.forEach(t=>t.addEventListener('click',()=>{const k=t.dataset.k;if(k===sortK)dir=-dir;else{sortK=k;dir=(k==='name'||k==='rank')?1:-1;}render();}));
 ['q','team','pos','pts','grp','mode','reg','jg'].forEach(id=>$(id).addEventListener('input',render));
+['steam','spts'].forEach(id=>$(id).addEventListener('input',renderSel));
 ['tlg','treg'].forEach(id=>$(id).addEventListener('input',()=>{store.set(id,$(id).value);renderTables();}));
 $('tlg').value=store.get('tlg','top');$('treg').value=store.get('treg','Zentralschweiz');
 $('filterBtn').addEventListener('click',()=>{const o=$('filters').classList.toggle('open');$('filterBtn').setAttribute('aria-expanded',o);});
