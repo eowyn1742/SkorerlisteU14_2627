@@ -32,6 +32,7 @@ input[type=search]{flex:1 1 160px}
 label.ck{display:flex;align-items:center;gap:8px;height:42px;font-size:14px}
 label.ck input{width:20px;height:20px}
 .count{font-size:12px;color:var(--mute);margin:0 0 6px}
+td.eg{color:var(--mute)}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
 th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
@@ -127,7 +128,7 @@ h2{font-size:17px;margin:16px 0 8px}
       <label class="ck"><input type="checkbox" id="spts"> nur mit Punkten</label>
     </div>
     <p class="count" id="scount"></p>
-    <div class="card"><table><thead><tr><th>Rg</th><th class="l">Spieler</th><th>Sp</th><th>T</th><th>A</th><th>P</th><th class="hide-s">PP</th><th class="hide-s">GW</th></tr></thead><tbody id="stb"></tbody></table></div>
+    <div class="card"><table><thead><tr><th>Rg</th><th class="l">Spieler</th><th>Sp</th><th>T</th><th>A</th><th>P</th><th title="Einsätze U14-Elit Regular Season diese Saison">Elit-Sp</th><th class="hide-s">PP</th><th class="hide-s">GW</th></tr></thead><tbody id="stb"></tbody></table></div>
     <h2 style="margin:18px 0 8px">Resultate</h2>
     <div class="card"><table><tbody id="sgames"></tbody></table></div>
   </section>
@@ -209,14 +210,14 @@ function render(){
 }
 function renderSel(){
   const A=(S.auswahl||[])[0];if(!A){$('stitle').textContent='Keine Auswahlspiele erfasst';return;}
-  $('stitle').textContent=A.title;$('ssub').textContent=A.sub;
-  const T=A.rows.map(r=>({team:r[0],name:r[1],num:r[2],pos:r[3],gp:r[4],g:r[5],a:r[6],p:r[5]+r[6],pp:r[7],gw:r[9]}));
+  $('stitle').textContent=A.title;$('ssub').textContent=A.sub+(A.elit_stand?' · Elit-Sp = Einsätze U14-Elit Regular Season bis '+A.elit_stand.split('-').reverse().join('.'):'');
+  const T=A.rows.map(r=>({team:r[0],name:r[1],num:r[2],pos:r[3],gp:r[4],g:r[5],a:r[6],p:r[5]+r[6],pp:r[7],gw:r[9],eg:r[10]||0}));
   T.sort((x,y)=>y.p-x.p||y.g-x.g||x.gp-y.gp||x.name.localeCompare(y.name,'de'));
   let rk=0,pr=null;T.forEach((x,i)=>{if(!pr||x.p!==pr.p||x.g!==pr.g||x.gp!==pr.gp)rk=i+1;x.r=rk;pr=x;});
   const sel=$('steam');if(sel.options.length<2)[...new Set(T.map(x=>x.team))].sort((a,b)=>a.localeCompare(b,'de')).forEach(t=>sel.insertAdjacentHTML('beforeend',`<option>${esc(t)}</option>`));
   const tm=sel.value,only=$('spts').checked;const R=T.filter(x=>(!tm||x.team===tm)&&(!only||x.p>0));
   $('scount').textContent=R.length+' von '+T.length+' Spielern';
-  $('stb').innerHTML=R.map(x=>`<tr class="${favs.has(x.name)?'fav':''}"><td class="rk">${x.r}</td><td class="l"><span class="nm">${esc(x.name)}</span><span class="sub">${esc(x.team)} · #${esc(x.num)} ${x.pos}</span></td><td>${x.gp}</td><td>${x.g}</td><td>${x.a}</td><td class="p">${x.p}</td><td class="hide-s">${x.pp}</td><td class="hide-s">${x.gw}</td></tr>`).join('');
+  $('stb').innerHTML=R.map(x=>`<tr class="${favs.has(x.name)?'fav':''}"><td class="rk">${x.r}</td><td class="l"><span class="nm">${esc(x.name)}</span><span class="sub">${esc(x.team)} · #${esc(x.num)} ${x.pos}</span></td><td>${x.gp}</td><td>${x.g}</td><td>${x.a}</td><td class="p">${x.p}</td><td class="eg">${x.eg||'–'}</td><td class="hide-s">${x.pp}</td><td class="hide-s">${x.gw}</td></tr>`).join('');
   $('sgames').innerHTML=A.games.map(([d,h,a,sc])=>`<tr><td class="l">${d}</td><td class="l">${esc(h)} – ${esc(a)}</td><td class="p">${sc}</td></tr>`).join('');
 }
 function renderTables(){
@@ -230,7 +231,7 @@ function renderTables(){
     h+='</tbody></table></div>';}
   $('tout').innerHTML=h;
 }
-const APP_VERSION='1.5 (14.12.2026)';
+const APP_VERSION='1.6 (14.12.2026)';
 const PAL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 let vsel=null, vidx=null;
 function vData(){
