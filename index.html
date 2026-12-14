@@ -204,7 +204,7 @@ function renderTables(){
     h+='</tbody></table></div>';}
   $('tout').innerHTML=h;
 }
-const APP_VERSION='1.3 (07.12.2026)';
+const APP_VERSION='1.4 (14.12.2026)';
 const PAL=['#257de0','#f47230','#00b894','#f2a600','#ee7fac','#008a17','#6a4ce2','#ec4647'];
 let vsel=null, vidx=null;
 function vData(){
@@ -254,7 +254,9 @@ async function load(user){
   catch(e){if(user)toast('Keine Verbindung – zeige gespeicherten Stand');}
   finally{btn.classList.remove('spin');}
 }
-document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);vidx=null;sortK='rank';dir=1;fillTeams();render();}));
+const ptsDefault=()=>{if(view==='elit'||view==='top')$('pts').checked=view==='top';};
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{view=b.dataset.v;store.set('view',view);vidx=null;sortK='rank';dir=1;ptsDefault();fillTeams();render();}));
+ptsDefault();
 ths.forEach(t=>t.addEventListener('click',()=>{const k=t.dataset.k;if(k===sortK)dir=-dir;else{sortK=k;dir=(k==='name'||k==='rank')?1:-1;}render();}));
 ['q','team','pos','pts','grp','mode','reg','jg'].forEach(id=>$(id).addEventListener('input',render));
 ['tlg','treg'].forEach(id=>$(id).addEventListener('input',()=>{store.set(id,$(id).value);renderTables();}));
