@@ -201,7 +201,9 @@ def parse_timeline(html):
         sc = strongs[2]
         scorer = re.sub(r"\s*\(\d+\)\s*$", "", sc).strip()
         rest = full[full.find(sc) + len(sc):] if sc in full else ""
-        assists = [m.group(1).lstrip(", ").strip() for m in ASSIST_RE.finditer(rest)]
+        # SIHF zeigt seit Dez. 2026 keine Zaehler "(n)" mehr hinter den Namen
+        assists = [re.sub(r"\(\d+\)", "", a).strip() for a in rest.split(",")]
+        assists = [a for a in assists if a]
         goals.append({"team": team, "tags": strongs[0], "scorer": scorer, "assists": assists})
     return goals
 
